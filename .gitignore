@@ -1,0 +1,14 @@
+# OS / éditeurs
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Secrets et config locale
+.env
+.env.*
+!.env.example
+
+# SAM (à venir)
+.aws-sam/
