@@ -12,7 +12,8 @@ puis DynamoDB Streams → Lambda archive → data lake S3 → Glue + Athena.
 | -------------------------- | ------------------------------------------------------------------------- |
 | [`frontend/`](frontend/)   | Application React + TypeScript. Tourne en mode simulé tant que le back n'est pas branché. |
 | [`docs/`](docs/)           | Document de projet, todolist, [contrat WebSocket](docs/websocket-contract.md) |
-| `backend/`, `infra/`       | À venir : Lambdas et template SAM                                         |
+| `backend/`                 | Workspace Cargo : crate `shared` + une Lambda Rust par route (connect, disconnect) |
+| `template.yaml`            | Infrastructure AWS SAM (région eu-north-1)                                |
 
 ## Démarrage rapide
 

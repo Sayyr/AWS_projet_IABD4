@@ -7,7 +7,7 @@
 ## Connexion
 
 ```
-wss://<api-id>.execute-api.us-east-1.amazonaws.com/<stage>?token=<idToken Cognito>
+wss://<api-id>.execute-api.eu-north-1.amazonaws.com/<stage>?token=<idToken Cognito>
 ```
 
 - `$connect` : la Lambda `connect` vérifie le JWT (signature JWKS du User Pool, `exp`, `token_use = id`).
