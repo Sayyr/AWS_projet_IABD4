@@ -1,5 +1,5 @@
 [workspace]
-members = ["shared", "lambdas/*"]
+members = ["shared", "common", "lambdas/*"]
 resolver = "3"
 
 [workspace.package]
