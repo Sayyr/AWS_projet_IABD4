@@ -1,0 +1,20 @@
+[package]
+name = "send_message"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+aws-config = { version = "1.15.0", features = ["behavior-version-latest"] }
+aws-sdk-apigatewaymanagement = "1.127.0"
+aws-sdk-dynamodb = "1.144.0"
+aws_lambda_events = { version = "1.2.1", default-features = false, features = ["apigw"] }
+common = { version = "0.1.0", path = "../../common" }
+humantime = "2.4.0"
+lambda_runtime = "1.5.0"
+serde_json = "1.0.157"
+shared = { version = "0.1.0", path = "../../shared" }
+tokio = { version = "1.54.2", features = ["macros"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["fmt", "json"] }
+ulid = "3.0.0"

@@ -4,12 +4,17 @@
 //! 1. vérifie que le salon existe ;
 //! 2. enregistre `roomId` sur la connexion (elle apparaît alors dans l'index byRoom) ;
 //! 3. lit les derniers messages du salon ;
-//! 4. les renvoie au client dans un événement `roomHistory`.
+//! 4. les renvoie au client dans un événement `roomHistory` ;
+//! 5. envoie la nouvelle liste des membres (`presence`) au salon rejoint, et à
+//!    l'ancien salon si la connexion vient d'en changer.
 
 use aws_lambda_events::apigw::{ApiGatewayProxyResponse, ApiGatewayWebsocketProxyRequest};
 use aws_sdk_apigatewaymanagement::Client as WsClient;
-use aws_sdk_dynamodb::{types::AttributeValue, Client as DynamoClient};
-use common::{SendError, message_from_item, response, send_error, send_to, ws_client};
+use aws_sdk_dynamodb::{
+    Client as DynamoClient,
+    types::{AttributeValue, ReturnValue},
+};
+use common::{SendError, broadcast_presence, message_from_item, response, send_error, send_to, ws_client};
 use lambda_runtime::{Error, LambdaEvent, run, service_fn};
 use shared::{
     ChatMessage, ClientAction, ErrorCode, HISTORY_LIMIT, JoinRoomAction, RoomHistoryEvent, ServerEvent,
@@ -46,7 +51,8 @@ async fn handler(
     }
 
     // 2. Rattacher la connexion au salon. La condition évite de recréer une
-    //    connexion que disconnect (ou le TTL) a déjà supprimée.
+    //    connexion que disconnect (ou le TTL) a déjà supprimée. UPDATED_OLD
+    //    renvoie l'ancien roomId, pour prévenir l'ancien salon du départ.
     let update = state
         .dynamo
         .update_item()
@@ -55,16 +61,22 @@ async fn handler(
         .update_expression("SET roomId = :room")
         .condition_expression("attribute_exists(connectionId)")
         .expression_attribute_values(":room", AttributeValue::S(room_id.clone()))
+        .return_values(ReturnValue::UpdatedOld)
         .send()
         .await;
-    if let Err(e) = update {
-        if e.as_service_error().is_some_and(|s| s.is_conditional_check_failed_exception()) {
-            send_error(&state.ws, &connection_id, ErrorCode::Unauthorized, "Connexion inconnue, reconnectez-vous.")
-                .await;
-            return Ok(response(401));
+    let previous_room = match update {
+        Ok(output) => output
+            .attributes
+            .and_then(|old| old.get("roomId").and_then(|v| v.as_s().ok().cloned())),
+        Err(e) => {
+            if e.as_service_error().is_some_and(|s| s.is_conditional_check_failed_exception()) {
+                send_error(&state.ws, &connection_id, ErrorCode::Unauthorized, "Connexion inconnue, reconnectez-vous.")
+                    .await;
+                return Ok(response(401));
+            }
+            return Err(e.into());
         }
-        return Err(e.into());
-    }
+    };
 
     // 3. Les derniers messages : tri décroissant sur messageId (ULID = ordre
     //    chronologique), limité, puis remis du plus ancien au plus récent.
@@ -102,6 +114,18 @@ async fn handler(
     }
 
     tracing::info!(%connection_id, %room_id, count, "salon rejoint");
+
+    // 5. Prévenir les salons concernés. Un échec ici ne doit pas faire échouer
+    //    joinRoom : l'historique est déjà envoyé.
+    if let Err(e) = broadcast_presence(&state.dynamo, &state.ws, &state.connections_table, &room_id).await {
+        tracing::warn!(error = %e, %room_id, "présence non diffusée");
+    }
+    if let Some(previous) = previous_room.filter(|previous| *previous != room_id) {
+        if let Err(e) = broadcast_presence(&state.dynamo, &state.ws, &state.connections_table, &previous).await {
+            tracing::warn!(error = %e, room_id = %previous, "présence non diffusée");
+        }
+    }
+
     Ok(response(200))
 }
 
@@ -120,4 +144,3 @@ async fn main() -> Result<(), Error> {
     let state = &state;
     run(service_fn(move |event| async move { handler(state, event).await })).await
 }
-
