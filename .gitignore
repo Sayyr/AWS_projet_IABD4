@@ -12,3 +12,4 @@ Thumbs.db
 
 # SAM (à venir)
 .aws-sam/
+target/

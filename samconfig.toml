@@ -1,0 +1,14 @@
+version = 0.1
+
+[default.global.parameters]
+stack_name = "hodhod"
+region = "eu-north-1"
+profile = "hodhod"
+
+[default.build.parameters]
+build_in_source = true
+
+[default.deploy.parameters]
+resolve_s3 = true
+confirm_changeset = false
+capabilities = "CAPABILITY_IAM"
