@@ -1,119 +1,43 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
-Description: Hodhod - chat serverless temps reel (API Gateway WebSocket + Lambdas Rust + DynamoDB)
-
-Parameters:
-  StageName:
-    Type: String
-    Default: prod
-    Description: Nom du stage de l'API WebSocket
+Description: "Hodhod - chat serverless"
 
 Globals:
   Function:
     Runtime: provided.al2023
-    Architectures: [arm64]
     Handler: bootstrap
+    Architectures: [arm64]
     MemorySize: 128
     Timeout: 10
-    Environment:
-      Variables:
-        CONNECTIONS_TABLE: !Ref ConnectionsTable
-        RUST_LOG: info
 
 Resources:
-  # ---------- DynamoDB ----------
-
-  ConnectionsTable:
-    Type: AWS::DynamoDB::Table
+  ConnectFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
     Properties:
-      BillingMode: PAY_PER_REQUEST
-      AttributeDefinitions:
-        - AttributeName: connectionId
-          AttributeType: S
-        - AttributeName: roomId
-          AttributeType: S
-      KeySchema:
-        - AttributeName: connectionId
-          KeyType: HASH
-      GlobalSecondaryIndexes:
-        # Index « creux » : seules les connexions ayant rejoint un salon y figurent.
-        - IndexName: RoomIndex
-          KeySchema:
-            - AttributeName: roomId
-              KeyType: HASH
-          Projection:
-            ProjectionType: ALL
-      TimeToLiveSpecification:
-        AttributeName: expiresAt
-        Enabled: true
-
-  # ---------- API Gateway WebSocket ----------
-
-  WebSocketApi:
+      CodeUri: ./
+      
+  ChatApi:
     Type: AWS::ApiGatewayV2::Api
     Properties:
-      Name: !Sub "${AWS::StackName}-ws"
+      Name: hodhod-chat
       ProtocolType: WEBSOCKET
-      RouteSelectionExpression: "$request.body.action"
+      RouteSelectionExpression: $request.body.action
 
-  WebSocketStage:
-    Type: AWS::ApiGatewayV2::Stage
-    # Créé après les routes pour que le premier déploiement automatique les contienne.
-    DependsOn: [ConnectRoute, DisconnectRoute]
-    Properties:
-      ApiId: !Ref WebSocketApi
-      StageName: !Ref StageName
-      AutoDeploy: true
-      DefaultRouteSettings:
-        ThrottlingBurstLimit: 50
-        ThrottlingRateLimit: 20
-
-  # $connect
   ConnectIntegration:
     Type: AWS::ApiGatewayV2::Integration
     Properties:
-      ApiId: !Ref WebSocketApi
+      ApiId: !Ref ChatApi
       IntegrationType: AWS_PROXY
-      IntegrationUri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ConnectFunction.Arn}/invocations"
+      IntegrationUri: !Sub arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ConnectFunction.Arn}/invocations
 
   ConnectRoute:
     Type: AWS::ApiGatewayV2::Route
     Properties:
-      ApiId: !Ref WebSocketApi
+      ApiId: !Ref ChatApi
       RouteKey: $connect
-      AuthorizationType: NONE
-      Target: !Sub "integrations/${ConnectIntegration}"
-
-  # $disconnect
-  DisconnectIntegration:
-    Type: AWS::ApiGatewayV2::Integration
-    Properties:
-      ApiId: !Ref WebSocketApi
-      IntegrationType: AWS_PROXY
-      IntegrationUri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${DisconnectFunction.Arn}/invocations"
-
-  DisconnectRoute:
-    Type: AWS::ApiGatewayV2::Route
-    Properties:
-      ApiId: !Ref WebSocketApi
-      RouteKey: $disconnect
-      Target: !Sub "integrations/${DisconnectIntegration}"
-
-  # ---------- Lambdas (un rôle IAM par fonction, droits minimaux) ----------
-
-  ConnectFunction:
-    Type: AWS::Serverless::Function
-    Metadata:
-      BuildMethod: rust-cargolambda
-      BuildProperties:
-        Binary: connect
-    Properties:
-      CodeUri: backend
-      Policies:
-        - Statement:
-            - Effect: Allow
-              Action: dynamodb:PutItem
-              Resource: !GetAtt ConnectionsTable.Arn
+      Target: !Sub integrations/${ConnectIntegration}
 
   ConnectPermission:
     Type: AWS::Lambda::Permission
@@ -121,33 +45,23 @@ Resources:
       Action: lambda:InvokeFunction
       FunctionName: !Ref ConnectFunction
       Principal: apigateway.amazonaws.com
-      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${WebSocketApi}/*"
+      SourceArn: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ChatApi}/*
 
-  DisconnectFunction:
-    Type: AWS::Serverless::Function
-    Metadata:
-      BuildMethod: rust-cargolambda
-      BuildProperties:
-        Binary: disconnect
+  Deployment:
+    Type: AWS::ApiGatewayV2::Deployment
+    DependsOn: [ConnectRoute]
     Properties:
-      CodeUri: backend
-      Policies:
-        - Statement:
-            - Effect: Allow
-              Action: dynamodb:DeleteItem
-              Resource: !GetAtt ConnectionsTable.Arn
+      ApiId: !Ref ChatApi
 
-  DisconnectPermission:
-    Type: AWS::Lambda::Permission
+  Stage:
+    Type: AWS::ApiGatewayV2::Stage
     Properties:
-      Action: lambda:InvokeFunction
-      FunctionName: !Ref DisconnectFunction
-      Principal: apigateway.amazonaws.com
-      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${WebSocketApi}/*"
+      ApiId: !Ref ChatApi
+      StageName: prod
+      DeploymentId: !Ref Deployment
 
 Outputs:
   WebSocketUrl:
-    Description: URL a passer a wscat et a VITE_WS_URL
-    Value: !Sub "wss://${WebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/${StageName}"
-  ConnectionsTableName:
-    Value: !Ref ConnectionsTable
+    Value: !Sub wss://${ChatApi}.execute-api.${AWS::Region}.amazonaws.com/prod
+  ManagementEndpoint:
+    Value: !Sub https://${ChatApi}.execute-api.${AWS::Region}.amazonaws.com/prod

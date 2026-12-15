@@ -1,116 +1,34 @@
 /**
- * Contrat des messages WebSocket (feature 1).
- * Source de vérité : docs/websocket-contract.md — garder les deux synchronisés.
+ * Contrat des messages WebSocket.
  *
- * API Gateway route les messages client sur le champ `action`
- * (routeSelectionExpression = $request.body.action).
- * Les messages serveur sont discriminés par le champ `type`.
+ * Source de vérité : shared/src/lib.rs (Rust). Les types de `./generated/` sont
+ * produits par ts-rs avec `cargo test -p shared` : ne pas les modifier à la main.
+ *
+ * Client -> serveur : discriminé par `action` (API Gateway route sur $request.body.action).
+ * Serveur -> client : discriminé par `type`.
  */
+
+export type { Attachment } from './generated/Attachment'
+export type { AttachmentKind } from './generated/AttachmentKind'
+export type { ChatMessage } from './generated/ChatMessage'
+export type { Member } from './generated/Member'
+
+export type { ClientAction } from './generated/ClientAction'
+export type { JoinRoomAction } from './generated/JoinRoomAction'
+export type { SendMessageAction } from './generated/SendMessageAction'
+export type { TypingAction } from './generated/TypingAction'
+export type { GetUploadUrlAction } from './generated/GetUploadUrlAction'
+
+export type { ServerEvent } from './generated/ServerEvent'
+export type { RoomHistoryEvent } from './generated/RoomHistoryEvent'
+export type { MessageEvent } from './generated/MessageEvent'
+export type { PresenceEvent } from './generated/PresenceEvent'
+export type { TypingEvent } from './generated/TypingEvent'
+export type { UploadUrlEvent } from './generated/UploadUrlEvent'
+export type { ErrorEvent } from './generated/ErrorEvent'
+export type { ErrorCode } from './generated/ErrorCode'
 
 export type RoomId = string
 
-export interface Attachment {
-  kind: 'image'
-  /** URL publique (ou présignée en lecture) de l'image dans S3. */
-  url: string
-  name?: string
-}
-
-export interface ChatMessage {
-  roomId: RoomId
-  /** Identifiant unique attribué par le back (ULID/UUID). */
-  messageId: string
-  /** Horodatage ISO 8601 UTC attribué par le back. Sert de clé de tri (SK = sentAt#messageId). */
-  sentAt: string
-  /** `sub` Cognito de l'auteur. */
-  userId: string
-  username: string
-  content: string
-  attachment?: Attachment
-  /** Renvoyé tel quel par le back pour que l'émetteur réconcilie son message optimiste. */
-  clientMsgId?: string
-}
-
-export interface Member {
-  userId: string
-  username: string
-}
-
-/* ---------- Client -> serveur ---------- */
-
-export interface JoinRoomAction {
-  action: 'joinRoom'
-  roomId: RoomId
-}
-
-export interface SendMessageAction {
-  action: 'sendMessage'
-  roomId: RoomId
-  content: string
-  clientMsgId: string
-  attachment?: Attachment
-}
-
-/** Bonus : indicateur « en train d'écrire ». Pas de persistance côté back. */
-export interface TypingAction {
-  action: 'typing'
-  roomId: RoomId
-}
-
-/** Bonus : demande d'URL présignée S3 pour l'envoi d'image. */
-export interface GetUploadUrlAction {
-  action: 'getUploadUrl'
-  requestId: string
-  contentType: string
-  fileName: string
-}
-
-export type ClientAction = JoinRoomAction | SendMessageAction | TypingAction | GetUploadUrlAction
-
-/* ---------- Serveur -> client ---------- */
-
-export interface RoomHistoryEvent {
-  type: 'roomHistory'
-  roomId: RoomId
-  /** Les 50 derniers messages, du plus ancien au plus récent. */
-  messages: ChatMessage[]
-}
-
-export interface MessageEvent {
-  type: 'message'
-  message: ChatMessage
-}
-
-export interface PresenceEvent {
-  type: 'presence'
-  roomId: RoomId
-  /** Liste complète des membres connectés au salon (pas un diff). */
-  members: Member[]
-}
-
-export interface TypingEvent {
-  type: 'typing'
-  roomId: RoomId
-  userId: string
-  username: string
-}
-
-export interface UploadUrlEvent {
-  type: 'uploadUrl'
-  requestId: string
-  /** URL présignée PUT. */
-  uploadUrl: string
-  /** URL finale à mettre dans `attachment.url`. */
-  fileUrl: string
-}
-
-export interface ErrorEvent {
-  type: 'error'
-  code: 'BAD_REQUEST' | 'NOT_IN_ROOM' | 'UNAUTHORIZED' | 'INTERNAL'
-  message: string
-}
-
-export type ServerEvent = RoomHistoryEvent | MessageEvent | PresenceEvent | TypingEvent | UploadUrlEvent | ErrorEvent
-
-/** Limite de taille d'un message, appliquée côté front et côté back. */
+/** Même valeur que MAX_MESSAGE_LENGTH dans shared/src/lib.rs. */
 export const MAX_MESSAGE_LENGTH = 1000
