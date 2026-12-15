@@ -295,6 +295,78 @@ Resources:
       StreamSpecification:
         StreamViewType: NEW_IMAGE
 
+  # ---------- Site web : S3 privé + CloudFront (HTTPS) ----------
+
+  FrontendBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      # Personne n'accède au bucket directement : seulement CloudFront.
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  FrontendOriginAccess:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub ${AWS::StackName}-front
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  FrontendDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: Hodhod - front
+        DefaultRootObject: index.html
+        HttpVersion: http2and3
+        # Europe et Amérique du Nord seulement.
+        PriceClass: PriceClass_100
+        Origins:
+          - Id: s3-front
+            DomainName: !GetAtt FrontendBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt FrontendOriginAccess.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+        DefaultCacheBehavior:
+          TargetOriginId: s3-front
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD]
+          Compress: true
+          # Politique gérée "CachingOptimized" ; elle respecte le Cache-Control
+          # posé à l'envoi (index.html : no-cache, assets : un an).
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+        # Application monopage : /chat/general n'existe pas dans S3 (403),
+        # on renvoie index.html et c'est React Router qui affiche la page.
+        CustomErrorResponses:
+          - ErrorCode: 403
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+            ErrorCachingMinTTL: 0
+          - ErrorCode: 404
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+            ErrorCachingMinTTL: 0
+
+  FrontendBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref FrontendBucket
+      PolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub ${FrontendBucket.Arn}/*
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub arn:aws:cloudfront::${AWS::AccountId}:distribution/${FrontendDistribution}
+
 Outputs:
   WebSocketUrl:
     Value: !Sub wss://${ChatApi}.execute-api.${AWS::Region}.amazonaws.com/prod
@@ -304,3 +376,9 @@ Outputs:
     Value: !Ref UserPool
   UserPoolClientId:
     Value: !Ref UserPoolClient
+  FrontendUrl:
+    Value: !Sub https://${FrontendDistribution.DomainName}
+  FrontendBucketName:
+    Value: !Ref FrontendBucket
+  FrontendDistributionId:
+    Value: !Ref FrontendDistribution
