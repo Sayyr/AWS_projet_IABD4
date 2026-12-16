@@ -367,6 +367,154 @@ Resources:
               StringEquals:
                 AWS:SourceArn: !Sub arn:aws:cloudfront::${AWS::AccountId}:distribution/${FrontendDistribution}
 
+  # ---------- Data lake : DynamoDB Streams -> Lambda archive -> S3 -> Athena ----------
+
+  DataLakeBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          # Les résultats de requêtes Athena sont jetables ; les messages sont gardés.
+          - Id: expire-athena-results
+            Status: Enabled
+            Prefix: athena-results/
+            ExpirationInDays: 7
+
+  ArchiveFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
+    Properties:
+      CodeUri: ./
+      Timeout: 30
+      Environment:
+        Variables:
+          DATA_LAKE_BUCKET: !Ref DataLakeBucket
+      # SAM ajoute lui-même le droit de lire le flux (événement ci-dessous).
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: s3:PutObject
+              Resource: !Sub ${DataLakeBucket.Arn}/messages/*
+      Events:
+        NewMessages:
+          Type: DynamoDB
+          Properties:
+            Stream: !GetAtt MessagesTable.StreamArn
+            # Reprend aussi les messages encore présents dans le flux (24 h).
+            StartingPosition: TRIM_HORIZON
+            BatchSize: 100
+            MaximumBatchingWindowInSeconds: 5
+            MaximumRetryAttempts: 5
+            BisectBatchOnFunctionError: true
+            FilterCriteria:
+              Filters:
+                - Pattern: '{"eventName": ["INSERT"]}'
+
+  DataLakeDatabase:
+    Type: AWS::Glue::Database
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseInput:
+        Name: hodhod_datalake
+
+  # Table déclarée à la main : pas de crawler Glue (payant à chaque exécution).
+  # Les partitions sont calculées par Athena ("partition projection").
+  MessagesCatalogTable:
+    Type: AWS::Glue::Table
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref DataLakeDatabase
+      TableInput:
+        Name: messages
+        TableType: EXTERNAL_TABLE
+        Parameters:
+          classification: json
+          projection.enabled: "true"
+          projection.room.type: enum
+          # Même liste que ROOM_IDS dans shared/src/lib.rs.
+          projection.room.values: general,projet-aws,entraide,random
+          projection.date.type: date
+          projection.date.format: yyyy-MM-dd
+          projection.date.range: 2026-12-01,NOW
+          storage.location.template: !Sub s3://${DataLakeBucket}/messages/room=${!room}/date=${!date}/
+        PartitionKeys:
+          - { Name: room, Type: string }
+          - { Name: date, Type: string }
+        StorageDescriptor:
+          Location: !Sub s3://${DataLakeBucket}/messages/
+          InputFormat: org.apache.hadoop.mapred.TextInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.HiveIgnoreKeyTextOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.openx.data.jsonserde.JsonSerDe
+          # Glue met les noms en minuscules ; la lecture du JSON ignore la casse.
+          Columns:
+            - { Name: messageid, Type: string }
+            - { Name: sentat, Type: string }
+            - { Name: userid, Type: string }
+            - { Name: username, Type: string }
+            - { Name: content, Type: string }
+
+  AthenaWorkGroup:
+    Type: AWS::Athena::WorkGroup
+    Properties:
+      Name: hodhod
+      RecursiveDeleteOption: true
+      WorkGroupConfiguration:
+        EnforceWorkGroupConfiguration: true
+        # Garde-fou : une requête qui lirait plus de 100 Mo est arrêtée.
+        BytesScannedCutoffPerQuery: 100000000
+        ResultConfiguration:
+          OutputLocation: !Sub s3://${DataLakeBucket}/athena-results/
+
+  QueryMessagesByRoom:
+    Type: AWS::Athena::NamedQuery
+    Properties:
+      Name: 1 - Messages par salon
+      Database: !Ref DataLakeDatabase
+      WorkGroup: !Ref AthenaWorkGroup
+      QueryString: |
+        SELECT room, COUNT(*) AS messages
+        FROM hodhod_datalake.messages
+        WHERE date >= date_format(current_date - interval '7' day, '%Y-%m-%d')
+        GROUP BY room
+        ORDER BY messages DESC;
+
+  QueryPeakHours:
+    Type: AWS::Athena::NamedQuery
+    Properties:
+      Name: 2 - Heures de pointe
+      Database: !Ref DataLakeDatabase
+      WorkGroup: !Ref AthenaWorkGroup
+      QueryString: |
+        SELECT hour(from_iso8601_timestamp(sentat) AT TIME ZONE 'Europe/Paris') AS heure,
+               COUNT(*) AS messages
+        FROM hodhod_datalake.messages
+        WHERE date >= date_format(current_date - interval '7' day, '%Y-%m-%d')
+        GROUP BY 1
+        ORDER BY messages DESC, heure;
+
+  QueryActiveUsers:
+    Type: AWS::Athena::NamedQuery
+    Properties:
+      Name: 3 - Utilisateurs actifs
+      Database: !Ref DataLakeDatabase
+      WorkGroup: !Ref AthenaWorkGroup
+      QueryString: |
+        SELECT username, COUNT(*) AS messages,
+               COUNT(DISTINCT room) AS salons,
+               max(sentat) AS dernier_message
+        FROM hodhod_datalake.messages
+        WHERE date >= date_format(current_date - interval '7' day, '%Y-%m-%d')
+        GROUP BY username
+        ORDER BY messages DESC
+        LIMIT 10;
+
 Outputs:
   WebSocketUrl:
     Value: !Sub wss://${ChatApi}.execute-api.${AWS::Region}.amazonaws.com/prod
@@ -382,3 +530,5 @@ Outputs:
     Value: !Ref FrontendBucket
   FrontendDistributionId:
     Value: !Ref FrontendDistribution
+  DataLakeBucketName:
+    Value: !Ref DataLakeBucket

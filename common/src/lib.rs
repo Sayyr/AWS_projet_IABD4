@@ -154,13 +154,19 @@ pub async fn broadcast(
 
 /// Envoie à tout le salon la liste complète de ses membres (événement `presence`).
 /// À appeler dès que la composition d'un salon change : arrivée, changement de salon, départ.
+///
+/// `departed` : la connexion qui vient de quitter le salon, s'il y en a une. L'index byRoom
+/// est mis à jour avec un léger retard et peut encore la contenir : on l'écarte nous-mêmes,
+/// sinon le salon verrait toujours en ligne quelqu'un qui est parti.
 pub async fn broadcast_presence(
     dynamo: &DynamoClient,
     ws: &WsClient,
     connections_table: &str,
     room_id: &str,
+    departed: Option<&str>,
 ) -> Result<(), aws_sdk_dynamodb::Error> {
-    let connections = room_connections(dynamo, connections_table, room_id).await?;
+    let mut connections = room_connections(dynamo, connections_table, room_id).await?;
+    connections.retain(|c| Some(c.connection_id.as_str()) != departed);
     let event = ServerEvent::Presence(PresenceEvent { room_id: room_id.to_string(), members: members_of(&connections) });
     let targets: Vec<String> = connections.into_iter().map(|c| c.connection_id).collect();
     let delivered = broadcast(dynamo, ws, connections_table, &targets, &event).await;

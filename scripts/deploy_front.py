@@ -26,6 +26,8 @@ from pathlib import Path
 
 STACK = "hodhod"
 PROFILE = os.environ.get("AWS_PROFILE", "hodhod")
+# Région du projet, quelle que soit celle du profil AWS utilisé.
+os.environ["AWS_REGION"] = os.environ["AWS_DEFAULT_REGION"] = "eu-north-1"
 ROOT = Path(__file__).resolve().parent.parent
 FRONTEND = ROOT / "frontend"
 DIST = FRONTEND / "dist"

@@ -2,7 +2,6 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { BarList } from '../components/charts/BarList'
 import { ColumnChart } from '../components/charts/ColumnChart'
 import { CodeIcon } from '../components/Icons'
-import { isMock } from '../config'
 import { formatNumber, formatRelative } from '../lib/format'
 import { fetchActivityReport, type ActivityReport } from '../services/analytics'
 
@@ -24,19 +23,19 @@ export function ActivityPage() {
         <div>
           <h1>Activité</h1>
           <p className="muted">
-            Requêtes Athena sur le data lake S3 (archivé depuis DynamoDB Streams). Les analyses ne touchent jamais aux
-            tables du chat.
+            Aperçu du tableau de bord, avec des chiffres d’exemple. Les vraies requêtes tournent dans Athena, sur le data
+            lake S3 (archivé depuis DynamoDB Streams).
           </p>
         </div>
         <div className="page-header-meta">
-          {isMock && <span className="badge badge-secondary">Données de démo</span>}
+          <span className="badge badge-secondary">Données simulées</span>
           {report && <span className="muted">{report.period}</span>}
         </div>
       </header>
 
       {!report ? (
         <div className="page-loading">
-          <span className="spinner" /> Exécution des requêtes Athena…
+          <span className="spinner" /> Chargement…
         </div>
       ) : (
         <Dashboard report={report} />
@@ -114,7 +113,7 @@ function Dashboard({ report }: { report: ActivityReport }) {
       </div>
 
       <p className="page-foot muted">
-        Données analysées par Athena : {report.scannedMb.toLocaleString('fr-FR')} Mo · partitions room=/date= · table
+        Exemple : {report.scannedMb.toLocaleString('fr-FR')} Mo analysés · partitions room=/date= · table
         Glue <code>hodhod_datalake.messages</code>
       </p>
     </>

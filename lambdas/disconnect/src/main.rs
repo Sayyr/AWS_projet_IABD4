@@ -40,7 +40,10 @@ async fn handler(
     tracing::info!(%connection_id, "connexion supprimée");
 
     if let Some(room_id) = deleted.as_ref().and_then(|item| string_attr(item, "roomId")) {
-        if let Err(e) = broadcast_presence(&state.dynamo, &state.ws, &state.connections_table, &room_id).await {
+        let departed = Some(connection_id.as_str());
+        if let Err(e) =
+            broadcast_presence(&state.dynamo, &state.ws, &state.connections_table, &room_id, departed).await
+        {
             tracing::warn!(error = %e, %room_id, "présence non diffusée");
         }
     }

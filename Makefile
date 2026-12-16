@@ -13,3 +13,7 @@ build-JoinRoomFunction:
 build-SendMessageFunction:
 	cargo zigbuild --release --target aarch64-unknown-linux-gnu -p send_message
 	cp target/aarch64-unknown-linux-gnu/release/send_message $(ARTIFACTS_DIR)/bootstrap
+
+build-ArchiveFunction:
+	cargo zigbuild --release --target aarch64-unknown-linux-gnu -p archive
+	cp target/aarch64-unknown-linux-gnu/release/archive $(ARTIFACTS_DIR)/bootstrap

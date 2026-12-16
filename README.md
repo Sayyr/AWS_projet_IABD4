@@ -10,10 +10,12 @@ puis DynamoDB Streams → Lambda archive → data lake S3 → Glue + Athena.
 
 | Dossier                    | Contenu                                                                   |
 | -------------------------- | ------------------------------------------------------------------------- |
-| [`frontend/`](frontend/)   | Application React + TypeScript. Tourne en mode simulé tant que le back n'est pas branché. |
+| [`frontend/`](frontend/)   | Application React + TypeScript. En local, mode simulé tant que `VITE_WS_URL` est vide. |
 | [`docs/`](docs/)           | Document de projet, todolist, [contrat WebSocket](docs/websocket-contract.md) |
 | `shared/`                  | Contrat WebSocket en Rust, types TypeScript générés par ts-rs             |
-| `lambdas/`                 | Une Lambda Rust par route                                                 |
+| `common/`                  | Code commun aux Lambdas (envoi WebSocket, présence, DynamoDB)             |
+| `lambdas/`                 | Une Lambda Rust par route, plus `archive` (DynamoDB Streams → S3)         |
+| `scripts/`                 | Mise en ligne du front (S3 + CloudFront)                                  |
 | `template.yaml`            | Infrastructure AWS SAM (région eu-north-1)                                |
 
 ## Démarrage rapide
@@ -25,3 +27,20 @@ npm run dev
 ```
 
 Puis « Utiliser le compte démo » sur la page de connexion. Voir [`frontend/README.md`](frontend/README.md).
+
+## Déploiement
+
+```bash
+sam build && sam deploy          # back, data lake et Athena (stack hodhod, eu-north-1)
+python3 scripts/deploy_front.py  # front
+```
+
+Le profil AWS `hodhod` est utilisé par défaut ; avec un autre : `sam deploy --profile default` et
+`AWS_PROFILE=default python3 scripts/deploy_front.py`. Outils : SAM CLI, Rust, `cargo-zigbuild`, Node.
+Le stack est commun : une seule personne déploie à la fois, depuis un `main` à jour.
+
+## Analyses Athena
+
+Chaque message est archivé dans `s3://<DataLakeBucketName>/messages/room=<salon>/date=<AAAA-MM-JJ>/`.
+Console Athena (eu-north-1) → workgroup **hodhod** → **Saved queries** : messages par salon, heures de
+pointe, utilisateurs actifs. La page « Activité » du front n'affiche que des données simulées.

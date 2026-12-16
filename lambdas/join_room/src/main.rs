@@ -117,11 +117,14 @@ async fn handler(
 
     // 5. Prévenir les salons concernés. Un échec ici ne doit pas faire échouer
     //    joinRoom : l'historique est déjà envoyé.
-    if let Err(e) = broadcast_presence(&state.dynamo, &state.ws, &state.connections_table, &room_id).await {
+    if let Err(e) = broadcast_presence(&state.dynamo, &state.ws, &state.connections_table, &room_id, None).await {
         tracing::warn!(error = %e, %room_id, "présence non diffusée");
     }
     if let Some(previous) = previous_room.filter(|previous| *previous != room_id) {
-        if let Err(e) = broadcast_presence(&state.dynamo, &state.ws, &state.connections_table, &previous).await {
+        let departed = Some(connection_id.as_str());
+        if let Err(e) =
+            broadcast_presence(&state.dynamo, &state.ws, &state.connections_table, &previous, departed).await
+        {
             tracing::warn!(error = %e, room_id = %previous, "présence non diffusée");
         }
     }

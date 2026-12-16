@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { MAX_MESSAGE_LENGTH, type Attachment } from '../../types/contract'
+import { isMock } from '../../config'
 import { uploadImage } from '../../services/upload'
 import { CloseIcon, ImageIcon, SendIcon } from '../Icons'
 
@@ -81,15 +82,21 @@ export function Composer({ roomName, disabled, onSend, onTyping }: Props) {
         </div>
       )}
       <div className="composer-row">
-        <button
-          className="icon-btn"
-          onClick={() => fileInput.current?.click()}
-          disabled={disabled || uploading}
-          title="Joindre une image"
-        >
-          <ImageIcon />
-        </button>
-        <input ref={fileInput} type="file" accept="image/*" hidden onChange={(e) => void onFile(e.target.files?.[0])} />
+        {/* Pas de back pour les images (bonus) : une image encodée dépasserait la taille
+            maximale d'un message API Gateway et couperait la connexion. */}
+        {isMock && (
+          <>
+            <button
+              className="icon-btn"
+              onClick={() => fileInput.current?.click()}
+              disabled={disabled || uploading}
+              title="Joindre une image"
+            >
+              <ImageIcon />
+            </button>
+            <input ref={fileInput} type="file" accept="image/*" hidden onChange={(e) => void onFile(e.target.files?.[0])} />
+          </>
+        )}
         <textarea
           ref={textarea}
           className="composer-input"
@@ -103,6 +110,7 @@ export function Composer({ roomName, disabled, onSend, onTyping }: Props) {
           }}
           onKeyDown={onKeyDown}
           onPaste={(e) => {
+            if (!isMock) return
             const file = Array.from(e.clipboardData.files).find((f) => f.type.startsWith('image/'))
             if (file) {
               e.preventDefault()
