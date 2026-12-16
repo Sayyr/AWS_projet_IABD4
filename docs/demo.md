@@ -1,6 +1,6 @@
 # Scénario de la vidéo de démo
 
-Durée visée : **6 à 7 min** (minimum demandé : 5 min). **A** et **B** sont les deux membres du binôme.
+Durée visée : **6 à 7 min** (minimum demandé : 5 min). **A** et **B** sont les deux personnes qui présentent.
 
 Fil rouge : *un message tapé dans un navigateur arrive dans l'autre, est conservé, puis devient une donnée
 analysable, sans aucun serveur à administrer.*

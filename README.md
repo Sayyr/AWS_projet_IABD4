@@ -11,7 +11,7 @@ puis DynamoDB Streams → Lambda archive → data lake S3 → Glue + Athena.
 | Dossier                    | Contenu                                                                   |
 | -------------------------- | ------------------------------------------------------------------------- |
 | [`frontend/`](frontend/)   | Application React + TypeScript                                            |
-| [`docs/`](docs/)           | Document de projet, [rendu technique](docs/hodhod-summary.pdf), todolist, [contrat WebSocket](docs/websocket-contract.md), [scénario de démo](docs/demo.md) |
+| [`docs/`](docs/)           | Document de projet avec son annexe technique, [résumé technique d’origine](docs/hodhod-summary.pdf), todolist, [contrat WebSocket](docs/websocket-contract.md), [scénario de démo](docs/demo.md) |
 | `shared/`                  | Contrat WebSocket en Rust, types TypeScript générés par ts-rs             |
 | `common/`                  | Code commun aux Lambdas (envoi WebSocket, présence, DynamoDB)             |
 | `lambdas/`                 | Une Lambda Rust par route, plus `archive` (DynamoDB Streams → S3)         |
