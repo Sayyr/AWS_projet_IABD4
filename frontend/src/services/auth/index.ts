@@ -1,11 +1,13 @@
+import { config } from '../../config'
 import type { AuthService } from './AuthService'
+import { createCognitoAuth } from './cognitoAuth'
 import { createMockAuth } from './mockAuth'
 
 /**
- * Point d'entrée unique de l'auth. Pour brancher Cognito (feature 3) :
- * écrire createCognitoAuth() qui implémente AuthService, puis la choisir ici
- * quand config.cognito.userPoolId est renseigné.
+ * Point d'entrée unique de l'auth : Cognito dès que VITE_COGNITO_USER_POOL_ID et
+ * VITE_COGNITO_CLIENT_ID sont renseignés, sinon l'auth simulée.
  */
-export const authService: AuthService = createMockAuth()
+export const authService: AuthService =
+  config.cognito.userPoolId && config.cognito.clientId ? createCognitoAuth() : createMockAuth()
 
 export * from './AuthService'
