@@ -1,4 +1,4 @@
-import type { Attachment, ClientAction, RoomId, ServerEvent } from '../../types/contract'
+import type { Attachment, ClientAction, RoomId, ServerEvent, UploadUrlEvent } from '../../types/contract'
 import type { ConnectionStatus } from '../../types/domain'
 import { randomId } from '../../lib/id'
 import type { Transport, TransportFactory } from './transport'
@@ -6,11 +6,12 @@ import type { Transport, TransportFactory } from './transport'
 type EventListener = (event: ServerEvent) => void
 type StatusListener = (status: ConnectionStatus) => void
 
+const UPLOAD_URL_TIMEOUT_MS = 10_000
 const RETRY_DELAYS_MS = [500, 1000, 2000, 4000, 8000]
 
 /**
  * Client de chat : ouvre le transport avec le JWT, reconnecte automatiquement
- * après une coupure et rejoint à nouveau le salon courant (feature 10).
+ * après une coupure et rejoint à nouveau le salon courant.
  */
 export class ChatClient {
   private transport: Transport | null = null
@@ -57,6 +58,24 @@ export class ChatClient {
 
   sendTyping(roomId: RoomId) {
     this.send({ action: 'typing', roomId })
+  }
+
+  /** Demande une URL de dépôt S3 et attend la réponse portant le même requestId. */
+  requestUploadUrl(contentType: string, contentLength: number): Promise<UploadUrlEvent> {
+    return new Promise((resolve, reject) => {
+      const requestId = randomId()
+      const off = this.onEvent((event) => {
+        if (event.type !== 'uploadUrl' || event.requestId !== requestId) return
+        clearTimeout(timer)
+        off()
+        resolve(event)
+      })
+      const timer = setTimeout(() => {
+        off()
+        reject(new Error('Le serveur n’a pas répondu, réessayez.'))
+      }, UPLOAD_URL_TIMEOUT_MS)
+      this.send({ action: 'getUploadUrl', requestId, contentType, contentLength })
+    })
   }
 
   getStatus() {

@@ -18,7 +18,7 @@ export function BarList({ rows, unit }: Props) {
             <span className="barlist-label">{r.label}</span>
             <span className="barlist-value">
               {formatNumber(r.value)}
-              <span className="muted"> · {Math.round((r.value / total) * 100)} %</span>
+              <span className="muted"> · {Math.round((r.value / Math.max(1, total)) * 100)} %</span>
             </span>
           </div>
           <div className="barlist-track">

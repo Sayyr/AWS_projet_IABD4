@@ -2,8 +2,7 @@ import type { Session } from '../../types/domain'
 
 /**
  * Interface calquée sur les flux Cognito User Pool (app client sans secret).
- * L'implémentation réelle utilisera amazon-cognito-identity-js ou les appels
- * InitiateAuth / SignUp / ConfirmSignUp / ForgotPassword / ConfirmForgotPassword.
+ * Implémentée dans cognitoAuth.ts.
  */
 export interface AuthService {
   signUp(input: { username: string; email: string; password: string }): Promise<void>

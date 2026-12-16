@@ -10,7 +10,7 @@ import { AuthError, type AuthErrorCode, type AuthService } from './AuthService'
  * - Connexion par e-mail ; le nom affiché est l'attribut `preferred_username`.
  * - Flux USER_PASSWORD_AUTH : le mot de passe part en HTTPS vers Cognito.
  * - La session (idToken) est gardée dans sessionStorage, propre à chaque onglet,
- *   comme dans le mode simulé : deux onglets = deux utilisateurs pour la démo.
+ *   donc deux onglets = deux utilisateurs pour la démo.
  * - Pas de rafraîchissement : à l'expiration de l'idToken (1 h), il faut se reconnecter.
  */
 
@@ -56,13 +56,17 @@ async function call<T = unknown>(action: string, body: Record<string, unknown>):
   const data = (await response.json().catch(() => ({}))) as Record<string, unknown>
   if (!response.ok) {
     // Cognito renvoie le type d'erreur dans __type, parfois préfixé ("…#CodeMismatchException").
-    const type = String(data.__type ?? '').split('#').pop() ?? ''
+    const type =
+      String(data.__type ?? '')
+        .split('#')
+        .pop() ?? ''
     const message = String(data.message ?? 'Erreur Cognito.')
     if ((KNOWN_CODES as string[]).includes(type)) {
       const code = type as AuthErrorCode
       throw new AuthError(code, code === 'InvalidPasswordException' ? message : MESSAGES[code])
     }
-    if (type === 'ExpiredCodeException') throw new AuthError('CodeMismatchException', 'Ce code a expiré, demandez-en un nouveau.')
+    if (type === 'ExpiredCodeException')
+      throw new AuthError('CodeMismatchException', 'Ce code a expiré, demandez-en un nouveau.')
     if (type === 'LimitExceededException' || type === 'TooManyRequestsException') {
       throw new Error('Trop de tentatives, réessayez dans quelques minutes.')
     }

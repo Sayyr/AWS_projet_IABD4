@@ -8,7 +8,6 @@ import { ChatPage } from './pages/ChatPage'
 import { ConfirmPage } from './pages/ConfirmPage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { LoginPage } from './pages/LoginPage'
-import { NodesPage } from './pages/NodesPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { SignupPage } from './pages/SignupPage'
 import { DEFAULT_ROOM_ID } from './services/rooms'
@@ -73,7 +72,6 @@ export default function App() {
               <Route path="/chat" element={<Navigate to={`/chat/${DEFAULT_ROOM_ID}`} replace />} />
               <Route path="/chat/:roomId" element={<ChatPage />} />
               <Route path="/activite" element={<ActivityPage />} />
-              <Route path="/nodes" element={<NodesPage />} />
             </Route>
 
             <Route path="*" element={<NotFoundPage />} />

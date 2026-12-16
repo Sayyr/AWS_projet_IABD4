@@ -34,13 +34,6 @@ export const ChartIcon = (p: IconProps) => (
   </Icon>
 )
 
-export const NodeIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <circle cx="12" cy="12" r="2.5" />
-    <path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14" />
-  </Icon>
-)
-
 export const PaletteIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.9 1.4-1.8-.4-1.2.4-2.2 1.6-2.2H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10Z" />
@@ -89,21 +82,9 @@ export const PlugIcon = (p: IconProps) => (
   </Icon>
 )
 
-export const PlusIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M12 5v14M5 12h14" />
-  </Icon>
-)
-
 export const CodeIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="m8 7-5 5 5 5M16 7l5 5-5 5" />
-  </Icon>
-)
-
-export const TrashIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
   </Icon>
 )
 

@@ -28,6 +28,12 @@ export type { UploadUrlEvent } from './generated/UploadUrlEvent'
 export type { ErrorEvent } from './generated/ErrorEvent'
 export type { ErrorCode } from './generated/ErrorCode'
 
+export type { ActivityReport } from './generated/ActivityReport'
+export type { ActivitySql } from './generated/ActivitySql'
+export type { RoomVolume } from './generated/RoomVolume'
+export type { HourVolume } from './generated/HourVolume'
+export type { ActiveUser } from './generated/ActiveUser'
+
 export type RoomId = string
 
 /** Même valeur que MAX_MESSAGE_LENGTH dans shared/src/lib.rs. */

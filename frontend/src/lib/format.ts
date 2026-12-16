@@ -39,3 +39,9 @@ export function formatRelative(iso: string): string {
 export function formatNumber(n: number): string {
   return new Intl.NumberFormat('fr-FR').format(n)
 }
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${formatNumber(bytes)} octets`
+  if (bytes < 1024 * 1024) return `${formatNumber(Math.round(bytes / 1024))} Ko`
+  return `${formatNumber(Math.round(bytes / 1024 / 1024))} Mo`
+}

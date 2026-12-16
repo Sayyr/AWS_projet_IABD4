@@ -23,16 +23,22 @@ struct State {
     ws: WsClient,
     connections_table: String,
     messages_table: String,
+    /// Adresse publique du dossier des images (voir get_upload_url).
+    media_url: String,
 }
 
 /// Vérifie le contenu d'un message. Renvoie le texte nettoyé, ou le message d'erreur à afficher.
-fn validate(action: &SendMessageAction) -> Result<String, &'static str> {
+fn validate(action: &SendMessageAction, media_url: &str) -> Result<String, &'static str> {
     let content = action.content.trim().to_string();
     if content.is_empty() && action.attachment.is_none() {
         return Err("Le message est vide.");
     }
     if content.chars().count() > MAX_MESSAGE_LENGTH {
         return Err("Le message est trop long.");
+    }
+    // Seulement des images déposées chez nous : pas d'adresse externe affichée chez les autres.
+    if action.attachment.as_ref().is_some_and(|a| !a.url.starts_with(media_url)) {
+        return Err("Image non acceptée.");
     }
     if action.client_msg_id.is_empty() {
         return Err("clientMsgId manquant.");
@@ -56,7 +62,7 @@ async fn handler(
             return Ok(response(400));
         }
     };
-    let content = match validate(&action) {
+    let content = match validate(&action, &state.media_url) {
         Ok(content) => content,
         Err(reason) => {
             send_error(&state.ws, &connection_id, ErrorCode::BadRequest, reason).await;
@@ -136,6 +142,7 @@ async fn main() -> Result<(), Error> {
         ws: ws_client(&config, &std::env::var("WS_ENDPOINT")?),
         connections_table: std::env::var("CONNECTIONS_TABLE")?,
         messages_table: std::env::var("MESSAGES_TABLE")?,
+        media_url: std::env::var("MEDIA_URL")?,
     };
 
     let state = &state;
@@ -145,6 +152,9 @@ async fn main() -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use shared::{Attachment, AttachmentKind};
+
+    const MEDIA: &str = "https://site.example/media/";
 
     fn action(content: &str) -> SendMessageAction {
         SendMessageAction {
@@ -157,14 +167,24 @@ mod tests {
 
     #[test]
     fn trims_and_accepts() {
-        assert_eq!(validate(&action("  salut  ")).unwrap(), "salut");
+        assert_eq!(validate(&action("  salut  "), MEDIA).unwrap(), "salut");
     }
 
     #[test]
     fn rejects_empty_and_too_long() {
-        assert!(validate(&action("   ")).is_err());
-        assert!(validate(&action(&"a".repeat(MAX_MESSAGE_LENGTH + 1))).is_err());
-        assert!(validate(&action(&"é".repeat(MAX_MESSAGE_LENGTH))).is_ok());
+        assert!(validate(&action("   "), MEDIA).is_err());
+        assert!(validate(&action(&"a".repeat(MAX_MESSAGE_LENGTH + 1)), MEDIA).is_err());
+        assert!(validate(&action(&"é".repeat(MAX_MESSAGE_LENGTH)), MEDIA).is_ok());
+    }
+
+    #[test]
+    fn accepts_only_our_images() {
+        let with_image = |url: &str| SendMessageAction {
+            attachment: Some(Attachment { kind: AttachmentKind::Image, url: url.into(), name: None }),
+            ..action("")
+        };
+        assert!(validate(&with_image("https://site.example/media/a.jpg"), MEDIA).is_ok());
+        assert!(validate(&with_image("https://ailleurs.example/a.jpg"), MEDIA).is_err());
     }
 
     #[test]

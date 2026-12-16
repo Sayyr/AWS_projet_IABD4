@@ -1,6 +1,4 @@
 import type { ReactNode } from 'react'
-import { isMock } from '../config'
-import { MOCK_CODE } from '../services/auth/mockAuth'
 import { Logo } from './Logo'
 import { ThemePicker } from './ThemePicker'
 
@@ -40,11 +38,6 @@ export function AuthLayout({ title, subtitle, children }: { title: string; subti
             {subtitle && <p className="muted">{subtitle}</p>}
           </header>
           {children}
-          {isMock && (
-            <p className="auth-mock-note">
-              Mode simulé : aucun e-mail n’est envoyé, le code de vérification est toujours <code>{MOCK_CODE}</code>.
-            </p>
-          )}
         </div>
       </section>
     </div>

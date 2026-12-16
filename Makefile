@@ -17,3 +17,15 @@ build-SendMessageFunction:
 build-ArchiveFunction:
 	cargo zigbuild --release --target aarch64-unknown-linux-gnu -p archive
 	cp target/aarch64-unknown-linux-gnu/release/archive $(ARTIFACTS_DIR)/bootstrap
+
+build-TypingFunction:
+	cargo zigbuild --release --target aarch64-unknown-linux-gnu -p typing
+	cp target/aarch64-unknown-linux-gnu/release/typing $(ARTIFACTS_DIR)/bootstrap
+
+build-GetUploadUrlFunction:
+	cargo zigbuild --release --target aarch64-unknown-linux-gnu -p get_upload_url
+	cp target/aarch64-unknown-linux-gnu/release/get_upload_url $(ARTIFACTS_DIR)/bootstrap
+
+build-ActivityFunction:
+	cargo zigbuild --release --target aarch64-unknown-linux-gnu -p activity
+	cp target/aarch64-unknown-linux-gnu/release/activity $(ARTIFACTS_DIR)/bootstrap

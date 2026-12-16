@@ -1,6 +1,6 @@
 /**
  * Transport minimal, de la forme d'un WebSocket. Le ChatClient ne connaît que
- * cette interface : on passe du mock au vrai API Gateway sans toucher au reste.
+ * cette interface : il ne dépend pas directement de l'API du navigateur.
  */
 export interface Transport {
   send(data: string): void
@@ -13,7 +13,7 @@ export interface Transport {
 
 export type TransportFactory = (idToken: string) => Transport
 
-/** Transport réel : API Gateway WebSocket, JWT passé en query string ($connect). */
+/** Transport API Gateway WebSocket, JWT passé en query string ($connect). */
 export function createWebSocketTransport(wsUrl: string): TransportFactory {
   return (idToken) => {
     const url = `${wsUrl}?token=${encodeURIComponent(idToken)}`

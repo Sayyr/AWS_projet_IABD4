@@ -1,20 +1,35 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { BarList } from '../components/charts/BarList'
 import { ColumnChart } from '../components/charts/ColumnChart'
 import { CodeIcon } from '../components/Icons'
-import { formatNumber, formatRelative } from '../lib/format'
-import { fetchActivityReport, type ActivityReport } from '../services/analytics'
+import { useAuth } from '../context/AuthContext'
+import { formatBytes, formatNumber, formatRelative } from '../lib/format'
+import { fetchActivityReport } from '../services/analytics'
+import { ROOMS } from '../services/rooms'
+import type { ActivityReport } from '../types/contract'
 
-/** Tableau de bord sur les requêtes Athena (feature 13). Ne lit jamais les tables du chat. */
+/** Tableau de bord sur les requêtes Athena. Ne lit jamais les tables du chat. */
 export function ActivityPage() {
+  const { session } = useAuth()
+  const idToken = session?.idToken
   const [report, setReport] = useState<ActivityReport | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    let alive = true
-    void fetchActivityReport().then((r) => alive && setReport(r))
-    return () => {
-      alive = false
-    }
+    if (!idToken) return
+    const request = new AbortController()
+    fetchActivityReport(idToken, request.signal).then(setReport, (err: unknown) => {
+      if (request.signal.aborted) return
+      setError(err instanceof Error && err.message.startsWith('Le tableau') ? err.message : 'Connexion impossible.')
+    })
+    return () => request.abort()
+  }, [idToken, attempt])
+
+  const reload = useCallback(() => {
+    setReport(null)
+    setError(null)
+    setAttempt((n) => n + 1)
   }, [])
 
   return (
@@ -23,20 +38,26 @@ export function ActivityPage() {
         <div>
           <h1>Activité</h1>
           <p className="muted">
-            Aperçu du tableau de bord, avec des chiffres d’exemple. Les vraies requêtes tournent dans Athena, sur le data
-            lake S3 (archivé depuis DynamoDB Streams).
+            Requêtes Athena sur le data lake S3 (archivé depuis DynamoDB Streams). Les analyses ne touchent jamais aux
+            tables du chat.
           </p>
         </div>
         <div className="page-header-meta">
-          <span className="badge badge-secondary">Données simulées</span>
-          {report && <span className="muted">{report.period}</span>}
+          <span className="muted">7 derniers jours</span>
+          <button className="btn btn-ghost btn-sm" onClick={reload} disabled={!report && !error}>
+            Actualiser
+          </button>
         </div>
       </header>
 
-      {!report ? (
+      {error ? (
+        <div className="alert alert-error">{error}</div>
+      ) : !report ? (
         <div className="page-loading">
-          <span className="spinner" /> Chargement…
+          <span className="spinner" /> Exécution des requêtes Athena…
         </div>
+      ) : report.byRoom.length === 0 ? (
+        <p className="muted">Aucun message archivé sur la période.</p>
       ) : (
         <Dashboard report={report} />
       )}
@@ -45,9 +66,16 @@ export function ActivityPage() {
 }
 
 function Dashboard({ report }: { report: ActivityReport }) {
-  const rooms = report.byRoom.rows
-  const hours = report.byHour.rows
-  const users = report.activeUsers.rows
+  // Athena ne renvoie que les salons et les heures où il s'est passé quelque chose : on complète avec des zéros.
+  const rooms = ROOMS.map((r) => ({
+    room: r.name,
+    messages: report.byRoom.find((row) => row.room === r.id)?.messages ?? 0,
+  })).sort((a, b) => b.messages - a.messages)
+  const hours = Array.from({ length: 24 }, (_, hour) => ({
+    hour,
+    messages: report.byHour.find((row) => row.hour === hour)?.messages ?? 0,
+  }))
+  const users = report.activeUsers
   const total = rooms.reduce((s, r) => s + r.messages, 0)
   const topRoom = rooms.reduce((a, b) => (b.messages > a.messages ? b : a))
   const peak = hours.reduce((a, b) => (b.messages > a.messages ? b : a))
@@ -62,18 +90,18 @@ function Dashboard({ report }: { report: ActivityReport }) {
           note={`${formatNumber(topRoom.messages)} messages`}
         />
         <Kpi label="Heure de pointe" value={`${peak.hour} h`} note={`${formatNumber(peak.messages)} messages`} />
-        <Kpi label="Utilisateurs actifs" value={formatNumber(users.length)} note="au moins un message" />
+        <Kpi label="Utilisateurs actifs" value={formatNumber(users.length)} note="les 10 premiers au plus" />
       </div>
 
       <div className="dash-grid">
-        <QueryCard title={report.byRoom.title} sql={report.byRoom.sql}>
+        <QueryCard title="Messages par salon" sql={report.sql.byRoom}>
           <BarList rows={rooms.map((r) => ({ label: `#${r.room}`, value: r.messages }))} unit="messages" />
         </QueryCard>
 
         <QueryCard
-          title={report.byHour.title}
-          subtitle="Messages par heure de la journée, cumulés sur 7 jours"
-          sql={report.byHour.sql}
+          title="Heures de pointe"
+          subtitle="Messages par heure de la journée (heure de Paris), cumulés sur 7 jours"
+          sql={report.sql.byHour}
           wide
         >
           <ColumnChart
@@ -88,7 +116,7 @@ function Dashboard({ report }: { report: ActivityReport }) {
           />
         </QueryCard>
 
-        <QueryCard title={report.activeUsers.title} sql={report.activeUsers.sql} wide>
+        <QueryCard title="Utilisateurs actifs" sql={report.sql.activeUsers} wide>
           <table className="table">
             <thead>
               <tr>
@@ -113,8 +141,10 @@ function Dashboard({ report }: { report: ActivityReport }) {
       </div>
 
       <p className="page-foot muted">
-        Exemple : {report.scannedMb.toLocaleString('fr-FR')} Mo analysés · partitions room=/date= · table
-        Glue <code>hodhod_datalake.messages</code>
+        {report.scannedBytes > 0
+          ? `${formatBytes(report.scannedBytes)} lus dans S3 par Athena`
+          : 'Résultats de moins d’une minute réutilisés par Athena'}{' '}
+        · partitions room=/date= · table Glue <code>hodhod_datalake.messages</code>
       </p>
     </>
   )

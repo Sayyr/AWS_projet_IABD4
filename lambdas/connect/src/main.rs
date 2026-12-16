@@ -157,7 +157,7 @@ mod tests {
 
     #[test]
     fn rejects_old_mock_tokens() {
-        // Les faux jetons du mode simulé (alg "none", sans kid) ne passent plus.
+        // Les faux jetons (alg "none", sans kid) ne passent plus.
         let mock = "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiJ1LTEiLCJjb2duaXRvOnVzZXJuYW1lIjoiZGVtbyIsImV4cCI6NDEwMjQ0NDgwMH0.mock";
         assert!(empty_verifier().verify(mock).is_err());
     }

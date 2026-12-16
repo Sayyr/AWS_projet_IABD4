@@ -1,11 +1,9 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AuthLayout } from '../components/AuthLayout'
-import { isMock } from '../config'
 import { useAuth } from '../context/AuthContext'
 import { useSubmit } from '../hooks/useSubmit'
 import { AuthError } from '../services/auth'
-import { DEMO_ACCOUNT } from '../services/auth/mockAuth'
 
 export function LoginPage() {
   const { signIn } = useAuth()
@@ -29,13 +27,12 @@ export function LoginPage() {
   }
 
   const { loading, error, onSubmit } = useSubmit(() => login(email, password))
-  const demo = useSubmit(() => login(DEMO_ACCOUNT.email, DEMO_ACCOUNT.password))
 
   return (
     <AuthLayout title="Connexion" subtitle="Retrouvez vos salons et vos derniers échanges.">
       <form className="auth-form" onSubmit={onSubmit}>
         {notice && <div className="alert alert-success">{notice}</div>}
-        {(error || demo.error) && <div className="alert alert-error">{error ?? demo.error}</div>}
+        {error && <div className="alert alert-error">{error}</div>}
 
         <div className="field">
           <label htmlFor="email">E-mail</label>
@@ -67,20 +64,9 @@ export function LoginPage() {
           />
         </div>
 
-        <button className="btn btn-primary btn-block" disabled={loading || demo.loading}>
+        <button className="btn btn-primary btn-block" disabled={loading}>
           {loading ? 'Connexion…' : 'Se connecter'}
         </button>
-
-        {isMock && (
-          <button
-            type="button"
-            className="btn btn-ghost btn-block"
-            onClick={() => void demo.onSubmit()}
-            disabled={loading || demo.loading}
-          >
-            {demo.loading ? 'Connexion…' : 'Utiliser le compte démo'}
-          </button>
-        )}
       </form>
       <p className="auth-switch">
         Pas encore de compte ? <Link to="/inscription">Créer un compte</Link>

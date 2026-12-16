@@ -12,6 +12,9 @@ use ts_rs::TS;
 /// Taille maximale d'un message (en caractères), appliquée côté front et côté back.
 pub const MAX_MESSAGE_LENGTH: usize = 1000;
 
+/// Taille maximale d'une image, en octets. Le front la réduit avant l'envoi.
+pub const MAX_IMAGE_BYTES: u32 = 2 * 1024 * 1024;
+
 /// Nombre de messages renvoyés par `joinRoom`.
 pub const HISTORY_LIMIT: usize = 50;
 
@@ -86,9 +89,9 @@ pub struct Member {
 pub enum ClientAction {
     JoinRoom(JoinRoomAction),
     SendMessage(SendMessageAction),
-    /// Bonus : indicateur « en train d'écrire ».
+    /// Indicateur « en train d'écrire ».
     Typing(TypingAction),
-    /// Bonus : demande d'URL présignée S3 pour l'envoi d'image.
+    /// Demande d'URL présignée S3 pour l'envoi d'une image.
     GetUploadUrl(GetUploadUrlAction),
 }
 
@@ -124,7 +127,8 @@ pub struct TypingAction {
 pub struct GetUploadUrlAction {
     pub request_id: String,
     pub content_type: String,
-    pub file_name: String,
+    /// Taille du fichier en octets, vérifiée par S3 au moment du dépôt.
+    pub content_length: u32,
 }
 
 // ---------------------------------------------------------------------------
@@ -202,6 +206,58 @@ pub enum ErrorCode {
     NotInRoom,
     Unauthorized,
     Internal,
+}
+
+// ---------------------------------------------------------------------------
+// Tableau de bord (GET /activity, résultats des requêtes Athena)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ActivityReport {
+    pub by_room: Vec<RoomVolume>,
+    pub by_hour: Vec<HourVolume>,
+    pub active_users: Vec<ActiveUser>,
+    /// Le SQL exécuté, pour l'afficher à côté des résultats.
+    pub sql: ActivitySql,
+    /// Volume lu dans S3 par les trois requêtes (0 si les résultats ont été réutilisés).
+    #[ts(type = "number")]
+    pub scanned_bytes: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct RoomVolume {
+    pub room: String,
+    pub messages: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct HourVolume {
+    /// Heure de Paris, de 0 à 23.
+    pub hour: u32,
+    pub messages: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ActiveUser {
+    pub username: String,
+    pub messages: u32,
+    pub rooms: u32,
+    pub last_seen: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ActivitySql {
+    pub by_room: String,
+    pub by_hour: String,
+    pub active_users: String,
 }
 
 impl ServerEvent {
@@ -303,7 +359,7 @@ mod tests {
         assert!(matches!(t, ClientAction::Typing(_)));
 
         let g: ClientAction = serde_json::from_str(
-            r#"{"action":"getUploadUrl","requestId":"r","contentType":"image/png","fileName":"a.png"}"#,
+            r#"{"action":"getUploadUrl","requestId":"r","contentType":"image/png","contentLength":1234}"#,
         )
         .unwrap();
         assert!(matches!(g, ClientAction::GetUploadUrl(_)));

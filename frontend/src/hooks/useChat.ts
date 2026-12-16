@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { chatClient } from '../services/chat'
-import { isMock } from '../config'
 import type { Attachment, ChatMessage, Member, RoomId, ServerEvent } from '../types/contract'
 import type { ConnectionStatus, Session } from '../types/domain'
 
@@ -143,7 +142,6 @@ export function useChat(session: Session, roomId: RoomId) {
   )
 
   const notifyTyping = useCallback(() => {
-    if (!isMock) return // pas de route `typing` côté AWS (bonus non réalisé)
     const now = Date.now()
     if (now - lastTypingSent.current < TYPING_THROTTLE_MS) return
     lastTypingSent.current = now

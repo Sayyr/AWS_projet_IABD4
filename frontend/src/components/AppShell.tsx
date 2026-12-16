@@ -1,15 +1,13 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { isMock } from '../config'
 import { Avatar } from './Avatar'
-import { ChartIcon, ChatIcon, LogoutIcon, NodeIcon } from './Icons'
+import { ChartIcon, ChatIcon, LogoutIcon } from './Icons'
 import { LogoMark } from './Logo'
 import { ThemePicker } from './ThemePicker'
 
 const NAV = [
   { to: '/chat', label: 'Chat', icon: ChatIcon },
   { to: '/activite', label: 'Activité', icon: ChartIcon },
-  { to: '/nodes', label: 'Nodes', icon: NodeIcon },
 ]
 
 /** Structure des pages connectées : barre de navigation à gauche + contenu. */
@@ -31,11 +29,6 @@ export function AppShell() {
           ))}
         </div>
         <div className="rail-bottom">
-          {isMock && (
-            <span className="rail-mock" title="Aucun back-end branché : données simulées">
-              MOCK
-            </span>
-          )}
           <ThemePicker />
           {session && (
             <div className="rail-user" title={`${session.user.username} · ${session.user.email}`}>

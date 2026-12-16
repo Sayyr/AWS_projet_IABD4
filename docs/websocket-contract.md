@@ -1,7 +1,7 @@
 # Contrat des messages WebSocket
 
 > **Source de vérité : [`shared/src/lib.rs`](../shared/src/lib.rs).** Les types TypeScript du front en sont générés
-> (`cargo test -p shared`). `typing` et `getUploadUrl` sont prévus au contrat mais n'ont pas de route côté AWS.
+> (`cargo test -p shared`).
 
 ## Connexion
 
@@ -47,12 +47,12 @@ Le front renvoie `joinRoom` automatiquement après chaque reconnexion.
 | `roomId`      | Doit être le salon rejoint par la connexion, sinon erreur `NOT_IN_ROOM`.     |
 | `content`     | Texte, 1000 caractères max, sinon erreur `BAD_REQUEST`. Peut être vide si `attachment`. |
 | `clientMsgId` | UUID généré par le front, renvoyé tel quel pour réconcilier l'affichage optimiste. |
-| `attachment`  | Optionnel (bonus images) : `{ "kind": "image", "url": "...", "name": "photo.jpg" }` |
+| `attachment`  | Optionnel : `{ "kind": "image", "url": "...", "name": "photo.jpg" }`. `url` doit être un `fileUrl` fourni par `getUploadUrl`, sinon erreur `BAD_REQUEST`. |
 
 Le back enregistre le message dans **Messages** (PK `roomId`, SK `messageId`, un ULID donc trié par date) puis le diffuse avec `message`
 à toutes les connexions du salon, **émetteur compris**.
 
-### `typing` (bonus)
+### `typing`
 
 ```json
 { "action": "typing", "roomId": "general" }
@@ -60,13 +60,14 @@ Le back enregistre le message dans **Messages** (PK `roomId`, SK `messageId`, un
 
 Envoyé au plus toutes les 2 s pendant la frappe. Non persisté. Diffusé aux autres membres du salon.
 
-### `getUploadUrl` (bonus)
+### `getUploadUrl`
 
 ```json
-{ "action": "getUploadUrl", "requestId": "…", "contentType": "image/jpeg", "fileName": "photo.jpg" }
+{ "action": "getUploadUrl", "requestId": "…", "contentType": "image/jpeg", "contentLength": 184320 }
 ```
 
-Le serveur répond `uploadUrl`. Le front fait un `PUT` sur `uploadUrl`, puis envoie `sendMessage` avec
+Formats acceptés : JPEG, PNG, WebP ; 2 Mo maximum. Le serveur répond `uploadUrl`, valable 5 min. Le front fait un `PUT`
+sur `uploadUrl` avec ce type et cette taille exacts (signés, S3 refuse tout écart), puis envoie `sendMessage` avec
 `attachment.url = fileUrl`.
 
 ## Serveur → client
@@ -138,7 +139,7 @@ chaque `$disconnect`. Obtenue par la GSI `roomId` de la table Connections, dédo
 
 Le front affiche l'indicateur pendant 3,5 s après le dernier événement.
 
-### `uploadUrl` (bonus)
+### `uploadUrl`
 
 ```json
 { "type": "uploadUrl", "requestId": "…", "uploadUrl": "https://…presigned-put…", "fileUrl": "https://…" }

@@ -1,6 +1,6 @@
 import type { Room } from '../types/domain'
 
-/** Salons fixes du MVP (feature 6). Le back accepte n'importe quel roomId de cette liste. */
+/** Salons fixes. Mêmes identifiants que ROOM_IDS dans shared/src/lib.rs. */
 export const ROOMS: Room[] = [
   { id: 'general', name: 'general', icon: '💬', description: 'Discussions générales de la promo' },
   { id: 'projet-aws', name: 'projet-aws', icon: '☁️', description: 'Le projet Cloud & Data sur AWS' },

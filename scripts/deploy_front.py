@@ -14,6 +14,9 @@ Usage, depuis la racine du dépôt, après un `sam deploy` :
    - le reste (index.html…) : `no-cache`, pour que chaque déploiement soit visible tout de suite ;
 4. invalide `/index.html` dans CloudFront (1 000 chemins gratuits par mois, on en utilise 1).
 
+Avec `--local`, rien n'est mis en ligne : le script écrit seulement `frontend/.env.local`,
+pour lancer le front en développement (`npm run dev`) sur le vrai back.
+
 Aucune dépendance : seulement la bibliothèque standard, `aws` et `npm`.
 """
 
@@ -56,7 +59,9 @@ def stack_outputs() -> dict[str, str]:
 
 def main() -> None:
     outputs = stack_outputs()
-    needed = ["WebSocketUrl", "UserPoolId", "UserPoolClientId", "FrontendBucketName", "FrontendDistributionId"]
+    needed = [
+        "WebSocketUrl", "ActivityUrl", "UserPoolId", "UserPoolClientId", "FrontendBucketName", "FrontendDistributionId",
+    ]
     missing = [key for key in needed if key not in outputs]
     if missing:
         sys.exit(f"Sorties absentes de la stack (sam deploy à jour ?) : {', '.join(missing)}")
@@ -65,14 +70,20 @@ def main() -> None:
     region = outputs["UserPoolId"].split("_")[0]
     bucket = outputs["FrontendBucketName"]
 
-    # 1. Construire le front avec les valeurs de la stack (et non celles de .env.local).
-    env = {
-        **os.environ,
+    settings = {
         "VITE_WS_URL": outputs["WebSocketUrl"],
+        "VITE_ACTIVITY_URL": outputs["ActivityUrl"],
         "VITE_COGNITO_REGION": region,
-        "VITE_COGNITO_USER_POOL_ID": outputs["UserPoolId"],
         "VITE_COGNITO_CLIENT_ID": outputs["UserPoolClientId"],
     }
+    if "--local" in sys.argv[1:]:
+        target = FRONTEND / ".env.local"
+        target.write_text("".join(f"{key}={value}\n" for key, value in settings.items()), encoding="utf-8")
+        print(f"\nÉcrit : {target}")
+        return
+
+    # 1. Construire le front avec les valeurs de la stack (et non celles de .env.local).
+    env = {**os.environ, **settings}
     if not (FRONTEND / "node_modules").exists():
         run("npm", "ci", cwd=FRONTEND)
     run("npm", "run", "build", env=env, cwd=FRONTEND)

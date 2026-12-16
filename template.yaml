@@ -159,6 +159,7 @@ Resources:
         Variables:
           CONNECTIONS_TABLE: !Ref ConnectionsTable
           MESSAGES_TABLE: !Ref MessagesTable
+          MEDIA_URL: !Sub https://${FrontendDistribution.DomainName}/media/
           WS_ENDPOINT: !Sub https://${ChatApi}.execute-api.${AWS::Region}.amazonaws.com/prod
       Policies:
         - Statement:
@@ -196,6 +197,93 @@ Resources:
     Properties:
       Action: lambda:InvokeFunction
       FunctionName: !Ref SendMessageFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ChatApi}/*
+
+  TypingFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
+    Properties:
+      CodeUri: ./
+      Environment:
+        Variables:
+          WS_ENDPOINT: !Sub https://${ChatApi}.execute-api.${AWS::Region}.amazonaws.com/prod
+          CONNECTIONS_TABLE: !Ref ConnectionsTable
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:DeleteItem
+              Resource: !GetAtt ConnectionsTable.Arn
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !Sub ${ConnectionsTable.Arn}/index/byRoom
+            - Effect: Allow
+              Action: execute-api:ManageConnections
+              Resource: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ChatApi}/prod/POST/@connections/*
+
+  TypingIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref ChatApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Sub arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${TypingFunction.Arn}/invocations
+
+  TypingRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ChatApi
+      RouteKey: typing
+      Target: !Sub integrations/${TypingIntegration}
+
+  TypingPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref TypingFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ChatApi}/*
+
+  GetUploadUrlFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
+    Properties:
+      CodeUri: ./
+      Environment:
+        Variables:
+          WS_ENDPOINT: !Sub https://${ChatApi}.execute-api.${AWS::Region}.amazonaws.com/prod
+          MEDIA_BUCKET: !Ref MediaBucket
+          MEDIA_URL: !Sub https://${FrontendDistribution.DomainName}/media/
+      Policies:
+        - Statement:
+            # Une URL signée n'a jamais plus de droits que la Lambda qui la signe.
+            - Effect: Allow
+              Action: s3:PutObject
+              Resource: !Sub ${MediaBucket.Arn}/media/*
+            - Effect: Allow
+              Action: execute-api:ManageConnections
+              Resource: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ChatApi}/prod/POST/@connections/*
+
+  GetUploadUrlIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref ChatApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Sub arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${GetUploadUrlFunction.Arn}/invocations
+
+  GetUploadUrlRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ChatApi
+      RouteKey: getUploadUrl
+      Target: !Sub integrations/${GetUploadUrlIntegration}
+
+  GetUploadUrlPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref GetUploadUrlFunction
       Principal: apigateway.amazonaws.com
       SourceArn: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ChatApi}/*
 
@@ -332,6 +420,17 @@ Resources:
             OriginAccessControlId: !GetAtt FrontendOriginAccess.Id
             S3OriginConfig:
               OriginAccessIdentity: ""
+          - Id: s3-media
+            DomainName: !GetAtt MediaBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt FrontendOriginAccess.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+        CacheBehaviors:
+          - PathPattern: /media/*
+            TargetOriginId: s3-media
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD]
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
         DefaultCacheBehavior:
           TargetOriginId: s3-front
           ViewerProtocolPolicy: redirect-to-https
@@ -363,6 +462,38 @@ Resources:
               Service: cloudfront.amazonaws.com
             Action: s3:GetObject
             Resource: !Sub ${FrontendBucket.Arn}/*
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub arn:aws:cloudfront::${AWS::AccountId}:distribution/${FrontendDistribution}
+
+  # ---------- Images : dépôt direct dans S3, lecture par CloudFront (/media/*) ----------
+
+  MediaBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      CorsConfiguration:
+        CorsRules:
+          # Toutes les origines : c'est la signature de l'URL qui protège le dépôt.
+          - AllowedOrigins: ["*"]
+            AllowedMethods: [PUT]
+            AllowedHeaders: [content-type]
+
+  MediaBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref MediaBucket
+      PolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub ${MediaBucket.Arn}/media/*
             Condition:
               StringEquals:
                 AWS:SourceArn: !Sub arn:aws:cloudfront::${AWS::AccountId}:distribution/${FrontendDistribution}
@@ -515,6 +646,84 @@ Resources:
         ORDER BY messages DESC
         LIMIT 10;
 
+  # ---------- Tableau de bord : GET /activity -> Lambda -> Athena ----------
+
+  ActivityApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      # Jeton Cognito obligatoire, vérifié par API Gateway avant d'appeler la Lambda.
+      Auth:
+        DefaultAuthorizer: Cognito
+        Authorizers:
+          Cognito:
+            IdentitySource: $request.header.Authorization
+            JwtConfiguration:
+              issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}
+              audience:
+                - !Ref UserPoolClient
+      CorsConfiguration:
+        AllowOrigins:
+          - !Sub https://${FrontendDistribution.DomainName}
+          - http://localhost:5173
+        AllowMethods: [GET]
+        AllowHeaders: [authorization]
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 10
+        ThrottlingRateLimit: 5
+
+  ActivityFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
+    Properties:
+      CodeUri: ./
+      Timeout: 25
+      Environment:
+        Variables:
+          ATHENA_WORKGROUP: !Ref AthenaWorkGroup
+          QUERY_BY_ROOM: !Ref QueryMessagesByRoom
+          QUERY_BY_HOUR: !Ref QueryPeakHours
+          QUERY_ACTIVE_USERS: !Ref QueryActiveUsers
+      Events:
+        GetActivity:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ActivityApi
+            Method: GET
+            Path: /activity
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - athena:GetNamedQuery
+                - athena:StartQueryExecution
+                - athena:GetQueryExecution
+                - athena:GetQueryResults
+              Resource: !Sub arn:aws:athena:${AWS::Region}:${AWS::AccountId}:workgroup/${AthenaWorkGroup}
+            - Effect: Allow
+              Action:
+                - glue:GetDatabase
+                - glue:GetTable
+                - glue:GetPartitions
+              Resource:
+                - !Sub arn:aws:glue:${AWS::Region}:${AWS::AccountId}:catalog
+                - !Sub arn:aws:glue:${AWS::Region}:${AWS::AccountId}:database/${DataLakeDatabase}
+                - !Sub arn:aws:glue:${AWS::Region}:${AWS::AccountId}:table/${DataLakeDatabase}/${MessagesCatalogTable}
+            # Athena agit avec les droits de l'appelant : lire les messages, écrire les résultats.
+            - Effect: Allow
+              Action:
+                - s3:GetBucketLocation
+                - s3:ListBucket
+              Resource: !GetAtt DataLakeBucket.Arn
+            - Effect: Allow
+              Action: s3:GetObject
+              Resource: !Sub ${DataLakeBucket.Arn}/messages/*
+            - Effect: Allow
+              Action:
+                - s3:GetObject
+                - s3:PutObject
+              Resource: !Sub ${DataLakeBucket.Arn}/athena-results/*
+
 Outputs:
   WebSocketUrl:
     Value: !Sub wss://${ChatApi}.execute-api.${AWS::Region}.amazonaws.com/prod
@@ -532,3 +741,5 @@ Outputs:
     Value: !Ref FrontendDistribution
   DataLakeBucketName:
     Value: !Ref DataLakeBucket
+  ActivityUrl:
+    Value: !Sub https://${ActivityApi}.execute-api.${AWS::Region}.amazonaws.com/activity

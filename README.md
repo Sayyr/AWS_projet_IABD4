@@ -10,23 +10,26 @@ puis DynamoDB Streams → Lambda archive → data lake S3 → Glue + Athena.
 
 | Dossier                    | Contenu                                                                   |
 | -------------------------- | ------------------------------------------------------------------------- |
-| [`frontend/`](frontend/)   | Application React + TypeScript. En local, mode simulé tant que `VITE_WS_URL` est vide. |
-| [`docs/`](docs/)           | Document de projet, todolist, [contrat WebSocket](docs/websocket-contract.md), [scénario de démo](docs/demo.md) |
+| [`frontend/`](frontend/)   | Application React + TypeScript                                            |
+| [`docs/`](docs/)           | Document de projet, [rendu technique](docs/hodhod-summary.pdf), todolist, [contrat WebSocket](docs/websocket-contract.md), [scénario de démo](docs/demo.md) |
 | `shared/`                  | Contrat WebSocket en Rust, types TypeScript générés par ts-rs             |
 | `common/`                  | Code commun aux Lambdas (envoi WebSocket, présence, DynamoDB)             |
 | `lambdas/`                 | Une Lambda Rust par route, plus `archive` (DynamoDB Streams → S3)         |
 | `scripts/`                 | Mise en ligne du front (S3 + CloudFront)                                  |
 | `template.yaml`            | Infrastructure AWS SAM (région eu-north-1)                                |
 
-## Démarrage rapide (mode simulé)
+## Démarrage rapide
+
+Le front en local utilise le vrai back, déjà déployé :
 
 ```bash
+python3 scripts/deploy_front.py --local  # écrit frontend/.env.local avec les sorties du stack
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
-Puis « Utiliser le compte démo » sur la page de connexion. Voir [`frontend/README.md`](frontend/README.md).
+Voir [`frontend/README.md`](frontend/README.md).
 
 ## Déploiement
 
@@ -43,4 +46,4 @@ Le stack est commun : une seule personne déploie à la fois, depuis un `main` �
 
 Chaque message est archivé dans `s3://<DataLakeBucketName>/messages/room=<salon>/date=<AAAA-MM-JJ>/`.
 Console Athena (eu-north-1) → workgroup **hodhod** → **Saved queries** : messages par salon, heures de
-pointe, utilisateurs actifs. La page « Activité » du front n'affiche que des données simulées.
+pointe, utilisateurs actifs. La page « Activité » du site exécute ces trois mêmes requêtes.
