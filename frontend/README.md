@@ -26,34 +26,32 @@ Tant que `VITE_WS_URL` n'est pas défini, tout tourne dans le navigateur :
 
 Pour repartir de zéro : vider le `localStorage` du site (clés `hodhod.*`).
 
-## Brancher le vrai back
+## Brancher le vrai back en local
 
-1. Copier `.env.example` en `.env.local` et renseigner `VITE_WS_URL` (sortie du template SAM) : le transport
-   WebSocket réel ([`services/chat/transport.ts`](src/services/chat/transport.ts)) est alors utilisé à la place
-   du mock.
-2. Écrire `createCognitoAuth()` qui implémente [`AuthService`](src/services/auth/AuthService.ts) et la sélectionner
-   dans [`services/auth/index.ts`](src/services/auth/index.ts).
-3. Activité : remplacer `fetchActivityReport()` ([`services/analytics.ts`](src/services/analytics.ts)) par un appel
-   à l'endpoint qui lance les requêtes Athena.
+Copier `.env.example` en `.env.local` et renseigner les trois valeurs avec les sorties du stack SAM
+(`WebSocketUrl`, `UserPoolId`, `UserPoolClientId`). Le front utilise alors le WebSocket réel
+([`transport.ts`](src/services/chat/transport.ts)) et Cognito ([`cognitoAuth.ts`](src/services/auth/cognitoAuth.ts)).
 
-L'UI ne dépend que de ces interfaces : aucun composant n'est à modifier.
+Restent simulés, même en ligne : les pages **Activité** (les vraies requêtes sont dans Athena) et **Nodes**
+(piste d'évolution). L'envoi d'images et l'indicateur de frappe n'existent qu'en mode simulé.
 
-**Déploiement S3 + CloudFront (feature 11)** : le routage se fait côté navigateur (`/chat/general`…). La
-distribution CloudFront doit donc renvoyer `/index.html` avec un code 200 pour les erreurs 403 et 404
-(*custom error responses*).
+## Mise en ligne
+
+`python3 scripts/deploy_front.py` depuis la racine : lit les sorties du stack, construit le front, l'envoie dans S3
+et invalide CloudFront. CloudFront renvoie `/index.html` pour les routes gérées par le navigateur (`/chat/general`…).
 
 ## Organisation
 
 ```
 src/
-  types/contract.ts     contrat WebSocket (source : docs/websocket-contract.md)
+  types/contract.ts     contrat WebSocket (types générés depuis shared/src/lib.rs)
   services/
-    auth/               interface AuthService + implémentation simulée
+    auth/               interface AuthService, Cognito et version simulée
     chat/               ChatClient (reconnexion, rejoin) + transports
     mock/               faux back WebSocket + données fictives
     analytics.ts        données de la page Activité
     nodes.ts            nodes relais (expérimental)
-    upload.ts           envoi d'images (bonus)
+    upload.ts           envoi d'images (mode simulé)
   hooks/useChat.ts      état React du salon courant
   context/              session (Auth) et thème
   components/           UI réutilisable (chat/, charts/)
@@ -70,12 +68,12 @@ en ajouter un, il suffit d'un bloc `[data-theme='…']` et d'une entrée dans
 
 ## Pages
 
-| Route                   | Écran                                    | Todolist         |
-| ----------------------- | ---------------------------------------- | ---------------- |
-| `/connexion`            | Connexion (+ compte démo en mode simulé) | feature 3        |
-| `/inscription`          | Inscription                              | feature 3        |
-| `/confirmation`         | Code de confirmation Cognito             | feature 3        |
-| `/mot-de-passe-oublie`  | Réinitialisation du mot de passe         | —                |
-| `/chat/:roomId`         | Salons, fil, saisie, membres, frappe     | features 6, 8, 10 |
-| `/activite`             | Tableau de bord Athena                   | feature 13       |
-| `/nodes`                | Nodes relais (expérimental)              | piste d'évolution |
+| Route                  | Écran                                      |
+| ---------------------- | ------------------------------------------ |
+| `/connexion`           | Connexion (+ compte démo en mode simulé)   |
+| `/inscription`         | Inscription                                |
+| `/confirmation`        | Code de confirmation Cognito               |
+| `/mot-de-passe-oublie` | Réinitialisation du mot de passe           |
+| `/chat/:roomId`        | Salons, fil, saisie, membres, frappe       |
+| `/activite`            | Aperçu du tableau de bord (simulé)         |
+| `/nodes`               | Nodes relais (expérimental)                |

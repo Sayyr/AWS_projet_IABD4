@@ -11,14 +11,14 @@ puis DynamoDB Streams → Lambda archive → data lake S3 → Glue + Athena.
 | Dossier                    | Contenu                                                                   |
 | -------------------------- | ------------------------------------------------------------------------- |
 | [`frontend/`](frontend/)   | Application React + TypeScript. En local, mode simulé tant que `VITE_WS_URL` est vide. |
-| [`docs/`](docs/)           | Document de projet, todolist, [contrat WebSocket](docs/websocket-contract.md) |
+| [`docs/`](docs/)           | Document de projet, todolist, [contrat WebSocket](docs/websocket-contract.md), [scénario de démo](docs/demo.md) |
 | `shared/`                  | Contrat WebSocket en Rust, types TypeScript générés par ts-rs             |
 | `common/`                  | Code commun aux Lambdas (envoi WebSocket, présence, DynamoDB)             |
 | `lambdas/`                 | Une Lambda Rust par route, plus `archive` (DynamoDB Streams → S3)         |
 | `scripts/`                 | Mise en ligne du front (S3 + CloudFront)                                  |
 | `template.yaml`            | Infrastructure AWS SAM (région eu-north-1)                                |
 
-## Démarrage rapide
+## Démarrage rapide (mode simulé)
 
 ```bash
 cd frontend

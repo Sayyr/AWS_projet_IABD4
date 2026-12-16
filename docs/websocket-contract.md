@@ -1,8 +1,7 @@
 # Contrat des messages WebSocket
 
-> **Statut : proposition, à valider à deux** (feature 1 de la todolist).
-> Le front l'implémente déjà ([`frontend/src/types/contract.ts`](../frontend/src/types/contract.ts)) et le
-> faux back du mode simulé s'y conforme. Toute modification doit être reportée aux deux endroits.
+> **Source de vérité : [`shared/src/lib.rs`](../shared/src/lib.rs).** Les types TypeScript du front en sont générés
+> (`cargo test -p shared`). `typing` et `getUploadUrl` sont prévus au contrat mais n'ont pas de route côté AWS.
 
 ## Connexion
 
@@ -10,9 +9,10 @@
 wss://<api-id>.execute-api.eu-north-1.amazonaws.com/<stage>?token=<idToken Cognito>
 ```
 
-- `$connect` : la Lambda `connect` vérifie le JWT (signature JWKS du User Pool, `exp`, `token_use = id`).
+- `$connect` : la Lambda `connect` vérifie le JWT (signature JWKS du User Pool, émetteur, app client, `exp`, `token_use = id`).
   Jeton absent ou invalide : la connexion est refusée (HTTP 401), le front renvoie vers la page de connexion.
-- La Lambda écrit `{ connectionId, userId, username, roomId: null, expiresAt }` dans la table **Connections**.
+- La Lambda écrit `{ connectionId, userId, username, connectedAt, expiresAt }` dans la table **Connections** (TTL de 3 h).
+  `roomId` est ajouté par `joinRoom`.
 - `$disconnect` : suppression de la ligne. Les connexions mortes (réponse `410 Gone` à `postToConnection`) sont
   aussi supprimées pendant la diffusion.
 
@@ -45,11 +45,11 @@ Le front renvoie `joinRoom` automatiquement après chaque reconnexion.
 | Champ         | Règle                                                                       |
 | ------------- | --------------------------------------------------------------------------- |
 | `roomId`      | Doit être le salon rejoint par la connexion, sinon erreur `NOT_IN_ROOM`.     |
-| `content`     | Texte, 1000 caractères max (tronqué côté back). Peut être vide si `attachment`. |
+| `content`     | Texte, 1000 caractères max, sinon erreur `BAD_REQUEST`. Peut être vide si `attachment`. |
 | `clientMsgId` | UUID généré par le front, renvoyé tel quel pour réconcilier l'affichage optimiste. |
 | `attachment`  | Optionnel (bonus images) : `{ "kind": "image", "url": "...", "name": "photo.jpg" }` |
 
-Le back enregistre le message dans **Messages** (PK `roomId`, SK `sentAt#messageId`) puis le diffuse avec `message`
+Le back enregistre le message dans **Messages** (PK `roomId`, SK `messageId`, un ULID donc trié par date) puis le diffuse avec `message`
 à toutes les connexions du salon, **émetteur compris**.
 
 ### `typing` (bonus)
@@ -154,10 +154,4 @@ Codes : `BAD_REQUEST`, `NOT_IN_ROOM`, `UNAUTHORIZED`, `INTERNAL`. Le front affic
 
 ## Salons
 
-Liste fixe côté front et côté back (feature 6) : `general`, `projet-aws`, `entraide`, `random`.
-
-## Points à trancher ensemble
-
-- [ ] `presence` : on le garde dans le MVP (le panneau « En ligne » du front l'utilise) ou on le passe en bonus ?
-- [ ] Format de `messageId` : ULID (triable) ou UUID v4 ?
-- [ ] TTL de la table Connections : 2 h proposées.
+Liste fixe côté front et côté back : `general`, `projet-aws`, `entraide`, `random`.

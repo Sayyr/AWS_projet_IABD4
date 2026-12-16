@@ -7,7 +7,6 @@ import { MessageList } from '../components/chat/MessageList'
 import { RoomList } from '../components/chat/RoomList'
 import { TypingIndicator } from '../components/chat/TypingIndicator'
 import { AlertIcon, CloseIcon, PlugIcon, UsersIcon } from '../components/Icons'
-import { isMock } from '../config'
 import { useAuth } from '../context/AuthContext'
 import { useChat } from '../hooks/useChat'
 import { DEFAULT_ROOM_ID, findRoom } from '../services/rooms'
@@ -48,17 +47,15 @@ function ChatView({ session, room }: { session: Session; room: Room }) {
           </div>
           <div className="chat-actions">
             <ConnectionBadge status={chat.status} />
-            {isMock && (
-              <button
-                className="btn btn-ghost btn-sm"
-                onClick={chat.simulateDrop}
-                disabled={chat.status !== 'open'}
-                title="Coupe le WebSocket pour montrer la reconnexion automatique"
-              >
-                <PlugIcon size={16} />
-                Simuler une coupure
-              </button>
-            )}
+            <button
+              className="btn btn-ghost btn-sm"
+              onClick={chat.simulateDrop}
+              disabled={chat.status !== 'open'}
+              title="Coupe le WebSocket pour montrer la reconnexion automatique"
+            >
+              <PlugIcon size={16} />
+              Simuler une coupure
+            </button>
             <button
               className={`icon-btn ${showMembers ? 'is-active' : ''}`}
               onClick={() => setShowMembers((v) => !v)}

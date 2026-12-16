@@ -94,7 +94,13 @@ export function Composer({ roomName, disabled, onSend, onTyping }: Props) {
             >
               <ImageIcon />
             </button>
-            <input ref={fileInput} type="file" accept="image/*" hidden onChange={(e) => void onFile(e.target.files?.[0])} />
+            <input
+              ref={fileInput}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(e) => void onFile(e.target.files?.[0])}
+            />
           </>
         )}
         <textarea
